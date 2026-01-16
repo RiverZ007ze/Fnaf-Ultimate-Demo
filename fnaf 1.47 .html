@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>FNaF Ultimate - v2.4.0 Pause & Foxy</title>
+    <style>
+        :root { --p: 1000px; }
+        body { margin: 0; background: #000; color: white; font-family: 'Courier New', monospace; overflow: hidden; user-select: none; }
+        .screen { position: absolute; width: 100vw; height: 100vh; display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; background: rgba(0,0,0,0.9); text-align: center; }
+        .menu-btn { background: #111; color: #fff; border: 2px solid #444; padding: 12px; width: 320px; margin: 8px; cursor: pointer; font-size: 16px; transition: 0.2s; }
+        .menu-btn:hover { border-color: red; background: #222; }
+
+        /* EFFETS */
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 20% { transform: translate(-3px, 0px); } 40% { transform: translate(3px, 2px); } 60% { transform: translate(-1px, -1px); } 100% { transform: translate(1px, -2px); } }
+        .shaking { animation: shake 0.15s infinite; }
+        .low-battery-alert { animation: rgba(255,0,0,0.4) 0.5s infinite; position: absolute; width: 100%; height: 100%; pointer-events: none; z-index: 450; display: none; border: 10px inset red; }
+
+        #game-view { position: relative; width: 100vw; height: 100vh; display: none; background: #050505; }
+        .scene-3d { position: absolute; left: 50%; top: 50%; width: 1200px; height: 700px; margin: -350px -600px; perspective: var(--p); transform-style: preserve-3d; transition: transform 0.2s; }
+        .face { position: absolute; background: #151515; border: 4px solid #000; box-shadow: inset 0 0 150px #000; }
+        .wall-back { width: 1200px; height: 700px; transform: translateZ(-500px); }
+        .wall-left { width: 1000px; height: 700px; left: -500px; transform: rotateY(90deg); }
+        .wall-right { width: 1000px; height: 700px; right: -500px; transform: rotateY(-90deg); }
+        
+        .door-frame { position: absolute; bottom: 0; width: 220px; height: 500px; background: #0a0a0a; border: 8px solid #222; overflow: hidden; }
+        .door-metal { position: absolute; width: 100%; height: 100%; background: linear-gradient(#333, #111); top: -100%; transition: 0.4s; z-index: 10; border-bottom: 12px solid #555; }
+
+        #monitor { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: none; z-index: 2000; border: 15px solid #222; box-sizing: border-box; }
+        #cam-ui-header { position: absolute; top: 30px; left: 30px; right: 30px; display: flex; justify-content: space-between; z-index: 2100; }
+        .cam-grid { position: absolute; right: 30px; bottom: 100px; display: grid; grid-template-columns: repeat(2, 100px); gap: 5px; z-index: 2050; }
+        .cam-btn { background: #111; color: #fff; padding: 8px; cursor: pointer; border: 1px solid #444; }
+        .cam-btn.active { background: #0f0; color: #000; }
+
+        #stats-ui { position: absolute; top: 20px; left: 20px; z-index: 500; color: #0f0; background: rgba(0,0,0,0.8); padding: 10px; border: 1px solid #0f0; font-weight: bold; }
+        
+        /* FOXY VISUALS */
+        .foxy-curtain { width: 200px; height: 300px; background: #400; border: 5px solid #200; position: relative; }
+        .foxy-eye { width: 10px; height: 10px; background: yellow; border-radius: 50%; position: absolute; box-shadow: 0 0 10px yellow; }
+    </style>
+</head>
+<body>
+
+    <div id="low-battery-alert" class="low-battery-alert"></div>
+
+    <div id="menu-main" class="screen" style="display: flex;">
+        <h1 style="font-size: 50px; text-shadow: 0 0 15px red;">FNaF ULTIMATE</h1>
+        <button class="menu-btn" onclick="showScreen('menu-tuto')">NOUVELLE PARTIE</button>
+        <button class="menu-btn" onclick="startGame()">CONTINUER</button>
+        <button class="menu-btn" onclick="showScreen('menu-settings')">PARAMÈTRES</button>
+    </div>
+
+    <div id="menu-pause" class="screen">
+        <h1 style="color:yellow;">PAUSE</h1>
+        <button class="menu-btn" onclick="resumeGame()">REPRENDRE</button>
+        <button class="menu-btn" onclick="location.reload()">QUITTER</button>
+    </div>
+
+    <div id="menu-settings" class="screen">
+        <h1>PARAMÈTRES</h1>
+        <div style="margin:15px;">VOLUME: <input type="range" id="vol-slider" min="0" max="1" step="0.1" value="0.5" onchange="updateVolume()"></div>
+        <button class="menu-btn" onclick="showScreen('menu-main')">RETOUR</button>
+    </div>
+
+    <div id="menu-tuto" class="screen">
+        <div style="border:2px solid red; padding:30px; background:#050505;">
+            <p>ECHAP pour mettre en PAUSE.<br>Surveillez Foxy sur la CAM 4 !</p>
+            <button class="menu-btn" onclick="startGame()">LANCER</button>
+        </div>
+    </div>
+
+    <div id="menu-lose" class="screen"><h1>GAME OVER</h1><button class="menu-btn" onclick="location.reload()">RETOUR</button></div>
+    <div id="menu-win" class="screen"><h1 style="color:#0f0;">6 AM</h1><button class="menu-btn" onclick="location.reload()">MENU</button></div>
+
+    <div id="game-view">
+        <div id="stats-ui">BAT: <span id="pow-val">100</span>% | <span id="time-val">12</span> AM</div>
+        <div id="office-container" class="scene-3d">
+            <div class="face wall-back"></div>
+            <div class="face wall-left">
+                <div id="light-L-scr" style="position:absolute; width:100%; height:100%; pointer-events:none;"></div>
+                <div class="door-frame" style="left:350px;"><div id="door-L" class="door-metal"></div></div>
+            </div>
+            <div class="face wall-right">
+                <div id="light-R-scr" style="position:absolute; width:100%; height:100%; pointer-events:none;"></div>
+                <div class="door-frame" style="right:350px;"><div id="door-R" class="door-metal"></div></div>
+            </div>
+        </div>
+
+        <div id="monitor">
+            <div id="cam-ui-header">
+                <div id="cam-name-label">CAM 1 - SCÈNE</div>
+                <div style="color:red; text-align:right;">
+                    FOXY: <span id="foxy-ui">60</span>s | FREDDY: <span id="freddy-ui">30</span>s
+                </div>
+            </div>
+            <div id="cam-render" style="width:100%; height:100%; display:flex; justify-content:center; align-items:center;">
+                <div id="cam-items"></div>
+            </div>
+            <div class="cam-grid" id="cam-btns"></div>
+        </div>
+    </div>
+
+<script>
+    let state = { active: false, paused: false, power: 100, hour: 0, mon: false, cam: 1, doorL: false, doorR: false, isOut: false };
+    let ai = { foxy: 60, freddyT: 30, freddyCam: 1, bonnieT: 60, bonnieCam: 1, chicaT: 60, chicaCam: 1 };
+
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    let musicGain = audioCtx.createGain();
+    musicGain.connect(audioCtx.destination);
+    let ambientOsc = null;
+
+    function playSfx(freq, type, dur, vol=0.1) {
+        if(state.paused) return;
+        const o = audioCtx.createOscillator(); const g = audioCtx.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        g.gain.setValueAtTime(vol * document.getElementById('vol-slider').value, audioCtx.currentTime);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + dur);
+    }
+
+    function showScreen(id) {
+        document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+        if(id !== 'none') document.getElementById(id).style.display = 'flex';
+    }
+
+    function startGame() { 
+        state.active = true; showScreen('none'); 
+        document.getElementById('game-view').style.display = 'block'; 
+        initCams(); startAmbient(); requestAnimationFrame(gameLoop); 
+    }
+
+    function resumeGame() { state.paused = false; showScreen('none'); requestAnimationFrame(gameLoop); }
+
+    function startAmbient() {
+        ambientOsc = audioCtx.createOscillator(); ambientOsc.type = 'sawtooth';
+        ambientOsc.frequency.setValueAtTime(35, audioCtx.currentTime);
+        ambientOsc.connect(musicGain); ambientOsc.start();
+        updateVolume();
+    }
+
+    function updateVolume() { musicGain.gain.setTargetAtTime(document.getElementById('vol-slider').value * 0.04, audioCtx.currentTime, 0.1); }
+
+    function initCams() {
+        const grid = document.getElementById('cam-btns'); grid.innerHTML = '';
+        for(let i=1; i<=10; i++) {
+            const b = document.createElement('button'); b.className = 'cam-btn'; b.innerText = "C" + i;
+            b.onclick = () => { state.cam = i; if(i===4) ai.foxy = 60; playSfx(150, 'square', 0.05); updateCamUI(); };
+            grid.appendChild(b);
+        }
+        updateCamUI();
+    }
+
+    function updateCamUI() {
+        document.querySelectorAll('.cam-btn').forEach((b,i) => b.classList.toggle('active', (i+1)===state.cam));
+        const items = document.getElementById('cam-items'); items.innerHTML = '';
+        
+        // VISUEL FOXY SUR CAM 4
+        if(state.cam === 4) {
+            let step = "Rideau Fermé";
+            if(ai.foxy < 40) step = "Foxy regarde";
+            if(ai.foxy < 20) step = "PRÊT À COURIR !";
+            items.innerHTML = `<div class="foxy-curtain"><p style="font-size:10px; padding:10px;">${step}</p></div>`;
+            if(ai.foxy < 40) items.innerHTML += '<div class="foxy-eye" style="top:100px; left:80px;"></div>';
+        } else {
+            if(ai.bonnieCam === state.cam) items.innerHTML += '<div style="width:40px;height:80px;background:purple;margin:5px;"></div>';
+            if(ai.chicaCam === state.cam) items.innerHTML += '<div style="width:40px;height:80px;background:yellow;margin:5px;"></div>';
+            if(ai.freddyCam === state.cam) items.innerHTML += '<div style="width:40px;height:80px;background:brown;margin:5px;"></div>';
+        }
+    }
+
+    window.onkeydown = (e) => {
+        if(e.key === "Escape" && state.active) {
+            state.paused = !state.paused;
+            showScreen(state.paused ? 'menu-pause' : 'none');
+            return;
+        }
+        if(!state.active || state.paused || state.isOut) return;
+        const k = e.key.toLowerCase();
+        if(e.code === 'Space') { state.mon = !state.mon; document.getElementById('monitor').style.display = state.mon?'block':'none'; playSfx(300, 'sine', 0.1); }
+        if(!state.mon) {
+            if(k === 'q') { state.doorL = !state.doorL; document.getElementById('door-L').style.top = state.doorL?'0':'-100%'; playSfx(70, 'sawtooth', 0.2); }
+            if(k === 'd') { state.doorR = !state.doorR; document.getElementById('door-R').style.top = state.doorR?'0':'-100%'; playSfx(70, 'sawtooth', 0.2); }
+            if(k === 'i') document.getElementById('light-L-scr').style.background = (ai.bonnieCam===100)?'rgba(128,0,128,0.5)':'rgba(255,255,200,0.1)';
+            if(k === 'o') document.getElementById('light-R-scr').style.background = (ai.chicaCam===100 || ai.freddyCam===100)?'rgba(255,255,0,0.5)':'rgba(150,75,0,0.5)';
+            if(k === 'a') document.getElementById('office-container').style.transform = `translateX(150px) rotateY(-8deg)`;
+            if(k === 'e') document.getElementById('office-container').style.transform = `translateX(-150px) rotateY(8deg)`;
+        }
+    };
+
+    window.onkeyup = (e) => {
+        const k = e.key.toLowerCase();
+        if(k === 'i') document.getElementById('light-L-scr').style.background = 'transparent';
+        if(k === 'o') document.getElementById('light-R-scr').style.background = 'transparent';
+        if(k === 'a' || k === 'e') document.getElementById('office-container').style.transform = 'none';
+    };
+
+    function gameLoop() {
+        if(!state.active || state.paused || state.isOut) return;
+
+        state.power -= (0.0008 + (state.doorL?0.0018:0) + (state.doorR?0.0018:0) + (state.mon?0.001:0));
+        document.getElementById('pow-val').innerText = Math.floor(state.power);
+        
+        document.getElementById('foxy-ui').innerText = Math.ceil(Math.max(0, ai.foxy));
+        document.getElementById('freddy-ui').innerText = Math.ceil(Math.max(0, ai.freddyT));
+
+        // IA MOVEMENTS
+        ai.foxy -= 0.016; if(ai.foxy <= 0) jumpscare("FOXY");
+        ai.freddyT -= 0.016; if(ai.freddyT <= 0) { ai.freddyT = 30; if(!state.doorR) jumpscare("FREDDY"); else playSfx(80, 'sawtooth', 0.4); }
+
+        if(state.hour >= 1) {
+            ai.bonnieT -= 0.016; if(ai.bonnieT <= 0) { if(!state.doorL) jumpscare("BONNIE"); else ai.bonnieT = 60; }
+            ai.chicaT -= 0.016; if(ai.chicaT <= 0) { if(!state.doorR) jumpscare("CHICA"); else ai.chicaT = 60; }
+        }
+
+        if(state.power <= 0) jumpscare("POWER OUT");
+        if(state.active) requestAnimationFrame(gameLoop);
+    }
+
+    function jumpscare(name) {
+        state.active = false; playSfx(80, 'sawtooth', 1.5, 0.8);
+        document.getElementById('lose-msg').innerText = "KILLED BY " + name;
+        showScreen('menu-lose');
+    }
+
+    setInterval(() => { if(state.active && !state.paused) { state.hour++; document.getElementById('time-val').innerText = state.hour; if(state.hour === 6) showScreen('menu-win'); } }, 120000);
+</script>
+</body>
+</html>
